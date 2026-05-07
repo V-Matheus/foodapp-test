@@ -5,7 +5,7 @@ import { useCart } from '@/contexts/CartContext'
 import { formatCurrency } from '@/utils/format'
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, total, itemCount } = useCart()
+  const { items, updateQuantity, removeItem, subtotal, itemCount } = useCart()
 
   if (items.length === 0) {
     return (
@@ -55,7 +55,7 @@ export default function CartPage() {
       <div className="cart-summary">
         <div className="cart-summary-row">
           <span>Subtotal</span>
-          <span>{formatCurrency(total)}</span>
+          <span>{formatCurrency(subtotal)}</span>
         </div>
         <div className="cart-summary-row">
           <span>Entrega</span>
@@ -63,7 +63,7 @@ export default function CartPage() {
         </div>
         <div className="cart-summary-row total">
           <span>Total</span>
-          <span>{formatCurrency(total)}</span>
+          <span>{formatCurrency(subtotal)}</span>
         </div>
       </div>
 
