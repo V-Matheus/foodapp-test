@@ -4,18 +4,21 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useCart } from '@/contexts/CartContext'
+import { COUPONS } from '@/data/coupons'
+import { calculateDiscount } from '@/utils/coupons'
 import { formatCurrency } from '@/utils/format'
-import { PaymentMethod } from '@/types'
+import { Coupon, PaymentMethod } from '@/types'
 
 interface CheckoutForm {
   customerName: string
   address: string
   paymentMethod: PaymentMethod
+  couponCode?: string
 }
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { items, total } = useCart()
+  const { items, subtotal, clearCart } = useCart()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,7 +26,14 @@ export default function CheckoutPage() {
     customerName: '',
     address: '',
     paymentMethod: 'pix',
+    couponCode: '',
   })
+
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; coupon: Coupon } | null>(null)
+  const [couponError, setCouponError] = useState<string | null>(null)
+
+  const discount = appliedCoupon ? calculateDiscount(appliedCoupon.coupon, subtotal) : 0
+  const total = subtotal - discount
 
   if (items.length === 0) {
     return (
@@ -40,6 +50,32 @@ export default function CheckoutPage() {
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
     setForm(prev => ({ ...prev, [e.target.name]: e.target.value }))
+    if (e.target.name === 'couponCode') {
+      setAppliedCoupon(null)
+      setCouponError(null)
+    }
+  }
+
+  const applyCoupon = () => {
+    const code = form.couponCode?.trim().toUpperCase() ?? ''
+    if (!code) {
+      setCouponError('Digite um cupom')
+      setAppliedCoupon(null)
+      return
+    }
+    const coupon = COUPONS[code]
+    if (!coupon) {
+      setCouponError('Cupom inválido')
+      setAppliedCoupon(null)
+      return
+    }
+    if (calculateDiscount(coupon, subtotal) >= subtotal) {
+      setCouponError('Cupom não aplicável: desconto cobre o valor total do pedido')
+      setAppliedCoupon(null)
+      return
+    }
+    setAppliedCoupon({ code, coupon })
+    setCouponError(null)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,7 +87,7 @@ export default function CheckoutPage() {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items, subtotal: total, total, ...form }),
+        body: JSON.stringify({ items, subtotal, total, ...form }),
       })
 
       if (!response.ok) {
@@ -60,6 +96,7 @@ export default function CheckoutPage() {
       }
 
       const order = await response.json()
+      clearCart()
       router.push(`/order-success?id=${order.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro inesperado')
@@ -124,6 +161,44 @@ export default function CheckoutPage() {
               </div>
             </div>
 
+            <div className="form-card">
+              <h2>Cupom de desconto</h2>
+
+              <div className="form-group">
+                <label htmlFor="couponCode">Código do cupom</label>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <input
+                    id="couponCode"
+                    name="couponCode"
+                    type="text"
+                    placeholder="Ex.: BEMVINDO10"
+                    value={form.couponCode ?? ''}
+                    onChange={handleChange}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        applyCoupon()
+                      }
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <button type="button" className="btn-secondary" onClick={applyCoupon}>
+                    Aplicar
+                  </button>
+                </div>
+                {appliedCoupon && (
+                  <p style={{ color: 'var(--success, #2e7d32)', fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                    Cupom {appliedCoupon.code} aplicado.
+                  </p>
+                )}
+                {couponError && (
+                  <p style={{ color: 'var(--error)', fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                    {couponError}
+                  </p>
+                )}
+              </div>
+            </div>
+
             {error && (
               <div
                 style={{
@@ -155,12 +230,18 @@ export default function CheckoutPage() {
 
             <div className="cart-summary-row">
               <span>Subtotal</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatCurrency(subtotal)}</span>
             </div>
             <div className="cart-summary-row">
               <span>Entrega</span>
               <span>Grátis</span>
             </div>
+            {appliedCoupon && (
+              <div className="cart-summary-row">
+                <span>Desconto ({appliedCoupon.code})</span>
+                <span>− {formatCurrency(discount)}</span>
+              </div>
+            )}
 
             <hr className="summary-divider" />
 

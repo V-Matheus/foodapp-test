@@ -25,6 +25,8 @@ export interface Order {
 
 export type PaymentMethod = 'pix' | 'credit_card'
 
+export type Coupon = { type: 'percent' | 'fixed'; value: number }
+
 export interface CreateOrderPayload {
   items: CartItem[]
   subtotal: number
